@@ -10,8 +10,17 @@ def browser():
 
 @pytest.fixture
 def page(browser):
+    context = browser.new_context()
+    # Таймаут ожидания увеличен
+    context.set_default_timeout(30000)
+    # Ручной запуск трассировки
+    context.tracing.start(screenshots=True, snapshots=True, sources=True)
     page = browser.new_page()
     yield page
     page.close()
+
+    # Остановка и сохранение трассировки
+    context.tracing.stop(path="trace.zip")
+    context.close()
 
     
