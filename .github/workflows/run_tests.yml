@@ -1,0 +1,76 @@
+name: Run Playwright tests
+
+# Настройки триггеров: когда запускать workflow
+on:
+  push:
+    branches: [ "main", "master" ] # Запуск при пуше в main или master
+  pull_request:
+    branches: [ "main", "master" ] # Запуск для pull request'ов
+  workflow_dispatch:                # Возможность запустить вручную из интерфейса GitHub
+
+jobs:
+  test:
+    name: Run Smoke Tests
+    runs-on: ubuntu-latest          # Бесплатная среда Ubuntu от GitHub
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'      # Можно указать 3.8+, но 3.11 стабильнее
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Install Playwright browsers
+      run: |
+        playwright install --with-deps chromium  # Устанавливаем только Chromium для скорости
+
+    - name: Run Playwright tests
+      run: |
+        pytest --tracing=retain-on-failure --video=retain-on-failure \
+        -v --alluredir=allure-results --clean-alluredir
+
+    - name: Upload Allure raw results
+      if: always()                   # Загружает результаты даже если тесты упали
+      uses: actions/upload-artifact@v4
+      with:
+        name: allure-results
+        path: allure-results
+        retention-days: 7
+
+    - name: Get Allure history
+      if: always()
+      uses: actions/checkout@v4
+      continue-on-error: true
+      with:
+        ref: allure-history
+        path: allure-history
+
+    - name: Generate Allure report
+      if: always()
+      uses: simple-elf/allure-report-action@v1.7
+      with:
+        allure_results: allure-results
+        allure_history: allure-history
+
+    - name: Deploy Allure report to GitHub Pages
+      if: always()
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        personal_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_branch: allure-history
+        publish_dir: allure-history
+        destination_dir: .
+
+    - name: Upload Playwright trace as artifact
+      if: failure()                  # Если тест упал, загружаем трассировку
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-traces
+        path: test-results/
